@@ -110,25 +110,6 @@ class BaseHTTPMiddleware:
         exception_already_raised = False
 
         async def call_next(request: Request) -> Response:
-            async def receive_or_disconnect() -> Message:
-                if response_sent.is_set():
-                    return {"type": "http.disconnect"}
-
-                async with anyio.create_task_group() as task_group:
-
-                    async def wrap(func: Callable[[], Awaitable[T]]) -> T:
-                        result = await func()
-                        task_group.cancel_scope.cancel()
-                        return result
-
-                    task_group.start_soon(wrap, response_sent.wait)
-                    message = await wrap(wrapped_receive)
-
-                if response_sent.is_set():
-                    return {"type": "http.disconnect"}
-
-                return message
-
             async def send_no_error(message: Message) -> None:
                 try:
                     await send_stream.send(message)
@@ -146,7 +127,7 @@ class BaseHTTPMiddleware:
 
                 with send_stream:
                     try:
-                        await self.app(scope, receive_or_disconnect, send_no_error)
+                        await self.app(scope, wrapped_receive, send_no_error)
                     except Exception as exc:
                         app_exc = exc
 
